@@ -1,5 +1,5 @@
 import {
-  FlaskConical, FolderOpen, LayoutDashboard, Network, ShieldCheck, Stethoscope, Workflow,
+  FlaskConical, FolderOpen, Gauge, LayoutDashboard, Network, ShieldCheck, Stethoscope, Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -53,6 +53,11 @@ export const ACCENTS = {
     borderHover: "hover:border-rose-400/60", solid: "bg-rose-400",
     gradient: "from-rose-400 to-pink-500", glow: "shadow-[0_0_40px_-14px_rgba(251,113,133,0.55)]",
   },
+  teal: {
+    text: "text-teal-300", bgSoft: "bg-teal-500/10", border: "border-teal-500/25",
+    borderHover: "hover:border-teal-400/60", solid: "bg-teal-400",
+    gradient: "from-teal-400 to-cyan-500", glow: "shadow-[0_0_40px_-14px_rgba(45,212,191,0.55)]",
+  },
   indigo: {
     text: "text-indigo-300", bgSoft: "bg-indigo-500/10", border: "border-indigo-500/25",
     borderHover: "hover:border-indigo-400/60", solid: "bg-indigo-400",
@@ -91,6 +96,11 @@ export const SECTION = {
     description: "How a case travels through ChronoMed: data preparation, the agent loop, the LLM calls and where everything is stored.",
     icon: Workflow, accent: ACCENTS.indigo,
   },
+  evaluation: {
+    href: "/evaluation", label: "Evaluation", title: "Evaluation",
+    description: "Outcome, process, safety, cost, reliability and observability across every analysis run.",
+    icon: Gauge, accent: ACCENTS.teal,
+  },
   system: {
     href: "/system", label: "System & Safety", title: "System & Safety",
     description: "Service health, model configuration, pipeline, guardrails and MCP tools.",
@@ -100,7 +110,7 @@ export const SECTION = {
 
 export const SECTION_LIST: Section[] = [
   SECTION.dashboard, SECTION.analyze, SECTION.cases, SECTION.graph, SECTION.tools,
-  SECTION.pipeline, SECTION.system,
+  SECTION.pipeline, SECTION.evaluation, SECTION.system,
 ];
 
 export function getSection(pathname: string): Section {

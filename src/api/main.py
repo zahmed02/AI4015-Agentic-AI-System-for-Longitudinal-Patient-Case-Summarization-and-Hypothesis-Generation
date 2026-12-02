@@ -12,6 +12,9 @@ from src.retrieval.vector_store import get_vector_store
 from src.utils.guardrails import check_objective, append_disclaimer
 from src.api.jobs import get_job, start_job
 from src.api.routes_extra import router as extra_router
+from src.api.routes_metrics import router as metrics_router
+from src.observability.store import record_block
+from src.observability.otel import setup_otel
 from src.api.schemas import (
     AnalysisRequest,
     AnalysisResponse,
@@ -71,6 +74,8 @@ async def ensure_utf8_json(request: Request, call_next):
 
 
 app.include_router(extra_router)
+app.include_router(metrics_router)
+setup_otel(app)
 
 # Lazily compiled graph. Built on first request to avoid slow startup.
 _compiled_graph = None
@@ -87,7 +92,7 @@ def _compute_status(state):
     approved = state.get("critic_approved", False)
     iteration = state.get("iteration", 0)
     max_iter = state.get("max_iterations", 3)
-    if approved and iteration < max_iter:
+    if approved and (iteration < max_iter or not state.get("critic_issues")):
         return "APPROVED"
     if approved and iteration >= max_iter:
         return "MAX_ITERATIONS_REACHED"
@@ -148,6 +153,7 @@ def analyze(req: AnalysisRequest):
     ok, reason = check_objective(req.objective)
     if not ok:
         logger.warning(f"Analyze request rejected by guardrails: {reason}")
+        record_block(reason, len(req.objective))
         raise HTTPException(status_code=400, detail=reason)
 
     logger.info(f"Analyze request: case_id={req.case_id} objective={req.objective[:60]}")
@@ -175,6 +181,7 @@ def analyze_start(req: AnalysisRequest):
     ok, reason = check_objective(req.objective)
     if not ok:
         logger.warning(f"Analyze request rejected by guardrails: {reason}")
+        record_block(reason, len(req.objective))
         raise HTTPException(status_code=400, detail=reason)
 
     case_id = req.case_id or None

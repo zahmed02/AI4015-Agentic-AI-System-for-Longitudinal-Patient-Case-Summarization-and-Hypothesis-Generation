@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { createLocalStore } from "@/lib/local-store";
 import type { AnalysisResult, JobEvent } from "@/lib/types";
+import type { RunMetrics } from "@/lib/metrics-types";
 
 export interface HistoryEntry {
   job_id: string;
@@ -10,6 +11,7 @@ export interface HistoryEntry {
   finished_at: string;
   result: AnalysisResult;
   events: JobEvent[];
+  metrics?: RunMetrics | null;
 }
 
 const MAX_ENTRIES = 15;

@@ -1,17 +1,24 @@
 """
 In-memory background runner for long agentic analyses.
-The LangGraph workflow is streamed node by node, so the frontend can show a
-real reasoning trace instead of a blind 3-5 minute wait.
-Jobs live in memory: restarting the API clears them.
+The LangGraph workflow is streamed node by node, so the frontend can show a real reasoning trace.
+A RunTracker callback records every LLM call (tokens, latency, errors, fallbacks), and when the run
+finishes the six-dimension metrics are built and saved to the run log.
+Jobs live in memory: restarting the API clears them. The run log on disk is kept.
 """
 import threading
 import time
 import uuid
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from langgraph.graph import END
 
 from src.graph.workflow import route_after_critic
+from src.observability.metrics import build_run_metrics
+from src.observability.scoring import detect_incidents
+from src.observability.store import record_run
+from src.observability.otel import export_run_trace
+from src.observability.tracker import RunTracker
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -19,6 +26,10 @@ logger = get_logger(__name__)
 MAX_STORED_JOBS = 50
 _jobs: Dict[str, Dict[str, Any]] = {}
 _lock = threading.Lock()
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
 def _create_job(objective: str, case_id: Optional[str], max_iterations: int) -> str:
@@ -29,7 +40,10 @@ def _create_job(objective: str, case_id: Optional[str], max_iterations: int) -> 
             "status": "running",
             "current_stage": "historian",
             "events": [],
+            "incidents": [],
+            "tracker": RunTracker(),
             "result": None,
+            "metrics": None,
             "error": None,
             "objective": objective,
             "case_id": case_id,
@@ -53,11 +67,13 @@ def get_job(job_id: str) -> Optional[Dict[str, Any]]:
         job = _jobs.get(job_id)
         if job is None:
             return None
-        snapshot = dict(job)
+        snapshot = {k: v for k, v in job.items() if k not in ("tracker", "incidents")}
         snapshot["events"] = list(job["events"])
+        tracker = job["tracker"]
         end = job["finished_at"] or time.time()
         snapshot["elapsed_seconds"] = round(end - job["started_at"], 1)
-        return snapshot
+    snapshot["live"] = tracker.live_summary()
+    return snapshot
 
 
 def _describe(node: str, update: Dict[str, Any]) -> Tuple[str, str, Dict[str, Any]]:
@@ -114,42 +130,84 @@ def _next_stage(node: str, state: Dict[str, Any]) -> Optional[str]:
 
 
 def _run(job_id: str, graph, initial_state: Dict[str, Any], build_result: Callable[[Dict[str, Any], float], Dict[str, Any]]):
-    start = time.time()
+    started = time.time()
+    started_iso = _now_iso()
     state: Dict[str, Any] = dict(initial_state)
+    with _lock:
+        job0 = _jobs[job_id]
+        tracker: RunTracker = job0["tracker"]
+        objective, case_id, max_iterations = job0["objective"], job0["case_id"], job0["max_iterations"]
+
+    logger.info(f"[job {job_id}] started: case_id={case_id} max_iterations={max_iterations}")
+    result: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
     try:
-        for chunk in graph.stream(initial_state, stream_mode="updates"):
+        run_config = {
+            "callbacks": [tracker],
+            "run_name": "chronomed-analysis",
+            "tags": ["chronomed", "analysis"],
+            "metadata": {"job_id": job_id, "case_id": case_id or "all", "max_rounds": max_iterations},
+        }
+        for chunk in graph.stream(initial_state, config=run_config, stream_mode="updates"):
             for node, update in chunk.items():
                 if not isinstance(update, dict):
                     continue
+                found = detect_incidents(node, update, state)  # compares with the state before this update
                 state.update(update)
                 title, detail, data = _describe(node, update)
+                if found:
+                    data = {**data, "incidents": found}
+                    for inc in found:
+                        logger.warning(f"[job {job_id}] incident in {inc['agent']}: {inc['message']}")
                 nxt = _next_stage(node, state)
                 with _lock:
                     job = _jobs[job_id]
+                    job["incidents"].extend(found)
                     job["events"].append({
                         "id": len(job["events"]) + 1,
-                        "t": round(time.time() - start, 1),
+                        "t": round(time.time() - started, 1),
                         "agent": node,
                         "title": title,
                         "detail": detail,
                         "data": data,
                     })
                     job["current_stage"] = nxt
-        result = build_result(state, time.time() - start)
-        with _lock:
-            job = _jobs[job_id]
-            job["status"] = "completed"
-            job["result"] = result
-            job["current_stage"] = None
-            job["finished_at"] = time.time()
+        result = build_result(state, time.time() - started)
     except Exception as e:
-        logger.error(f"Job {job_id} failed: {e}")
-        with _lock:
-            job = _jobs[job_id]
-            job["status"] = "failed"
-            job["error"] = str(e)
-            job["current_stage"] = None
-            job["finished_at"] = time.time()
+        logger.error(f"[job {job_id}] failed: {e}")
+        error = str(e)
+
+    wall = time.time() - started
+    with _lock:
+        events = list(_jobs[job_id]["events"])
+        incidents = list(_jobs[job_id]["incidents"])
+
+    trace_id = export_run_trace(job_id, case_id, started, events, tracker.snapshot(), result, error)
+    metrics: Optional[Dict[str, Any]] = None
+    try:
+        metrics = build_run_metrics(
+            job_id=job_id, objective=objective, case_id=case_id, max_iterations=max_iterations, trace_id=trace_id,
+            state=state, events=events, incidents=incidents, calls=tracker.snapshot(),
+            result=result, wall_seconds=wall, started_iso=started_iso, finished_iso=_now_iso(),
+        )
+        record_run(metrics, status=result["status"] if result else "FAILED", case_id=case_id)
+    except Exception as e:  # metrics must never break the analysis result
+        logger.error(f"[job {job_id}] could not build metrics: {e}")
+
+    with _lock:
+        job = _jobs[job_id]
+        job["status"] = "failed" if error else "completed"
+        job["result"] = result
+        job["error"] = error
+        job["metrics"] = metrics
+        job["current_stage"] = None
+        job["finished_at"] = time.time()
+
+    live = tracker.live_summary()
+    logger.info(
+        f"[job {job_id}] {'failed' if error else 'completed'} in {wall:.0f}s: {live['calls']} LLM calls, "
+        f"{live['total_tokens']} tokens, {live['errors']} errors, {len(incidents)} incident(s)"
+    )
 
 
 def start_job(graph, objective: str, case_id: Optional[str], max_iterations: int,

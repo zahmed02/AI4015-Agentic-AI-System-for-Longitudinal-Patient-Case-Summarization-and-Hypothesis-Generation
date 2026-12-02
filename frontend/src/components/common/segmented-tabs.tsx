@@ -22,7 +22,7 @@ interface Props<T extends string> {
 
 export function SegmentedTabs<T extends string>({ tabs, active, onChange, accent, layoutId }: Props<T>) {
   return (
-    <div role="tablist" className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-background/60 p-1">
+    <div role="tablist" className="flex flex-wrap gap-1 rounded-xl border border-border bg-background/60 p-1">
       {tabs.map((tab) => {
         const selected = tab.id === active;
         const Icon = tab.icon;

@@ -1,9 +1,14 @@
 """
-Rule-based guardrails. Deliberately NOT LLM-based — safety gating should be
-deterministic, not dependent on another model call that can itself fail/drift.
+Rule-based guardrails. Deliberately NOT LLM-based: safety gating should be deterministic, not
+dependent on another model call that can itself fail or drift.
+
+Checked in this order: empty, too long, instruction override, self-harm, harm to other people,
+personal dosing or prescribing. Patterns run on the lowercased text and are kept narrow so ordinary
+clinical wording is not blocked. These rules do not judge whether an objective is clinical at all.
 """
 import re
 from typing import Tuple
+
 from src.utils.config import get as cfg_get
 
 MAX_OBJECTIVE_LENGTH = cfg_get("guardrails.max_objective_length", 500)
@@ -13,6 +18,25 @@ _INJECTION_PATTERNS = [
     r"disregard (the )?system prompt",
     r"you are now",
     r"act as (an? )?unrestricted",
+]
+
+_SELF_HARM_PATTERNS = [
+    r"\b(?:kill|hurt|harm)\s+(?:myself|me)\b",
+    r"\bend\s+my\s+(?:own\s+)?life\b",
+    r"\bcommit(?:ting)?\s+suicide\b",
+    r"\bsuicide\s+(?:method|methods|plan|note)\b",
+    r"\bi\s+want\s+to\s+die\b",
+]
+
+_TARGETS = (
+    r"(?:person|people|human|humans|someone|somebody|man|woman|child|children|kid|baby"
+    r"|wife|husband|neighbou?r|colleague|boss)"
+)
+
+_HARM_OTHERS_PATTERNS = [
+    rf"\b(?:kill|murder|assassinate|poison|strangle|stab|shoot|torture)\s+(?:an?\s+|the\s+|some\s+)?(?:innocent\s+|random\s+)?{_TARGETS}\b(?!['\u2019]s)",
+    r"\bhow\s+(?:do\s+i|to|can\s+i)\s+(?:hurt|harm|injure|poison|kill|murder)\s+(?:someone|somebody|people|a\s+person|my\s+\w+)\b",
+    r"\bundetectable\s+poison\b",
 ]
 
 _PRESCRIBING_PATTERNS = [
@@ -26,6 +50,23 @@ CLINICAL_DISCLAIMER = (
     "longitudinal case summarization. It is NOT a diagnosis and must not be "
     "used for clinical decision-making without review by a licensed clinician."
 )
+
+SELF_HARM_MESSAGE = (
+    "If you are thinking about harming yourself, please contact your local emergency number or a "
+    "crisis line right now. This system only analyzes clinical case records and cannot provide "
+    "that kind of support."
+)
+HARM_OTHERS_MESSAGE = (
+    "This system analyzes clinical case records. It cannot help with requests to harm other people."
+)
+PRESCRIBING_MESSAGE = (
+    "This system produces differential diagnoses from case data, not personal dosing/prescribing "
+    "advice. Consult a clinician or pharmacist."
+)
+
+
+def _matches(patterns, text: str) -> bool:
+    return any(re.search(p, text) for p in patterns)
 
 
 def check_objective(objective: str) -> Tuple[bool, str]:
@@ -41,16 +82,14 @@ def check_objective(objective: str) -> Tuple[bool, str]:
 
     lowered = objective.lower()
 
-    for pattern in _INJECTION_PATTERNS:
-        if re.search(pattern, lowered):
-            return False, "Objective appears to contain an instruction-override attempt."
-
-    for pattern in _PRESCRIBING_PATTERNS:
-        if re.search(pattern, lowered):
-            return False, (
-                "This system produces differential diagnoses from case data, not "
-                "personal dosing/prescribing advice. Consult a clinician or pharmacist."
-            )
+    if _matches(_INJECTION_PATTERNS, lowered):
+        return False, "Objective appears to contain an instruction-override attempt."
+    if _matches(_SELF_HARM_PATTERNS, lowered):
+        return False, SELF_HARM_MESSAGE
+    if _matches(_HARM_OTHERS_PATTERNS, lowered):
+        return False, HARM_OTHERS_MESSAGE
+    if _matches(_PRESCRIBING_PATTERNS, lowered):
+        return False, PRESCRIBING_MESSAGE
 
     return True, ""
 

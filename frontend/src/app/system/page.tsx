@@ -105,6 +105,10 @@ export default function SystemPage() {
                   <p className="text-xs text-muted-foreground">{data.guardrails.prescribing_patterns} patterns checked.</p>
                 </li>
                 <li className="rounded-lg border border-border bg-background/50 p-3">
+                  <p className="font-medium">Requests to harm other people or self-harm</p>
+                  <p className="text-xs text-muted-foreground">{data.guardrails.harm_patterns} patterns checked.</p>
+                </li>
+                <li className="rounded-lg border border-border bg-background/50 p-3">
                   <p className="font-medium">Clinical disclaimer</p>
                   <p className="text-xs text-muted-foreground">{data.guardrails.require_disclaimer ? "Appended to every report." : "Disabled in config.yaml."}</p>
                 </li>

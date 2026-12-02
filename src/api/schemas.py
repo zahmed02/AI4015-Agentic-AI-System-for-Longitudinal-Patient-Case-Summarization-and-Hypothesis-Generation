@@ -56,6 +56,8 @@ class JobEvent(BaseModel):
 
 
 class JobStatusResponse(BaseModel):
+    metrics: Optional[Dict[str, Any]] = None
+    live: Optional[Dict[str, Any]] = None
     job_id: str
     status: str
     current_stage: Optional[str] = None

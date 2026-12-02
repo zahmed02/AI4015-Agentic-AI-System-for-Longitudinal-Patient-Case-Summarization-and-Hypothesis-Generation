@@ -3,18 +3,20 @@
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  AlertTriangle, CheckCircle2, ClipboardList, FileSearch, ListChecks, Route, ShieldAlert, Stethoscope, Timer,
+  AlertTriangle, CheckCircle2, ClipboardList, FileSearch, Gauge, ListChecks, Route, ShieldAlert, Stethoscope, Timer,
 } from "lucide-react";
 import { Panel } from "@/components/common/panel";
 import { SegmentedTabs, type TabItem } from "@/components/common/segmented-tabs";
 import { TraceList } from "@/components/analyze/agent-trace";
+import { MetricsView } from "@/components/analyze/metrics-view";
 import { SECTION } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { cleanCaseTitle, confidenceTone, formatDuration, pct } from "@/lib/format";
 import { parseTimeline, splitDisclaimer } from "@/lib/timeline";
 import type { AnalysisResult, AnalysisStatus, Hypothesis, JobEvent } from "@/lib/types";
+import type { RunMetrics } from "@/lib/metrics-types";
 
-type TabId = "hypotheses" | "timeline" | "critic" | "evidence" | "trace";
+type TabId = "hypotheses" | "timeline" | "critic" | "evidence" | "trace" | "metrics";
 
 const STATUS_STYLE: Record<AnalysisStatus, { label: string; className: string; icon: typeof CheckCircle2 }> = {
   APPROVED: { label: "Approved by the Critic", className: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300", icon: CheckCircle2 },
@@ -166,9 +168,10 @@ interface Props {
   result: AnalysisResult;
   events: JobEvent[];
   onOpenCase: (caseId: string) => void;
+  metrics?: RunMetrics | null;
 }
 
-export function ResultsView({ result, events, onOpenCase }: Props) {
+export function ResultsView({ result, events, onOpenCase, metrics }: Props) {
   const [tab, setTab] = useState<TabId>("hypotheses");
   const status = STATUS_STYLE[result.status];
   const StatusIcon = status.icon;
@@ -179,6 +182,7 @@ export function ResultsView({ result, events, onOpenCase }: Props) {
     { id: "critic", label: "Critic review", icon: ListChecks, count: result.critic_issues.length },
     { id: "evidence", label: "Evidence", icon: FileSearch, count: result.retrieved_chunks.length },
     { id: "trace", label: "Reasoning trace", icon: Route, count: events.length },
+    { id: "metrics", label: "Run metrics", icon: Gauge },
   ];
 
   return (
@@ -237,6 +241,7 @@ export function ResultsView({ result, events, onOpenCase }: Props) {
             </div>
           )}
           {tab === "trace" && <TraceList events={events} />}
+          {tab === "metrics" && <MetricsView metrics={metrics ?? null} />}
         </motion.div>
       </AnimatePresence>
     </Panel>

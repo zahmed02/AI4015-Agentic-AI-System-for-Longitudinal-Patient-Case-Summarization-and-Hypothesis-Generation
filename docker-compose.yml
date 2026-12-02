@@ -11,3 +11,13 @@ services:
     volumes:
       - ./data/neo4j/data:/data
       - ./data/neo4j/logs:/logs
+
+  # Optional trace viewer for OpenTelemetry.
+  # Start it with: docker compose --profile tracing up -d
+  jaeger:
+    image: jaegertracing/jaeger:latest
+    container_name: chronomed-jaeger
+    profiles: ["tracing"]
+    ports:
+      - '16686:16686'  # Jaeger UI
+      - '4318:4318'    # OTLP over HTTP (the API sends traces here)

@@ -51,3 +51,10 @@ tqdm
 grandalf
 # Config loading
 pyyaml
+
+# Observability (optional)
+opentelemetry-api
+opentelemetry-sdk
+opentelemetry-exporter-otlp-proto-http
+opentelemetry-instrumentation-fastapi
+langsmith

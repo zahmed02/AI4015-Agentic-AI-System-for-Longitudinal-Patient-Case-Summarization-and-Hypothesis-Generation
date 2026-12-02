@@ -13,6 +13,7 @@ import { Panel } from "@/components/common/panel";
 import { EmptyState, ErrorState } from "@/components/common/states";
 import { AnalysisForm } from "@/components/analyze/analysis-form";
 import { PipelineStepper, TraceList } from "@/components/analyze/agent-trace";
+import { LiveUsage } from "@/components/analyze/metrics-view";
 import { ResultsView } from "@/components/analyze/results-view";
 import { HistoryModal } from "@/components/analyze/history-modal";
 import { CaseModal, useCaseModal } from "@/components/cases/case-modal";
@@ -50,7 +51,7 @@ function AnalyzeWorkspace() {
     if (jobQuery.error instanceof ApiError && jobQuery.error.status === 404) setActiveJobId(null);
   }, [jobQuery.error]);
 
-  // Save every completed analysis to local history.
+  // Save every completed analysis, with its metrics, to local history.
   const job = jobQuery.data;
   useEffect(() => {
     if (job?.status === "completed" && job.result) {
@@ -62,6 +63,7 @@ function AnalyzeWorkspace() {
         finished_at: new Date().toISOString(),
         result: job.result,
         events: job.events,
+        metrics: job.metrics ?? null,
       });
     }
   }, [job]);
@@ -69,6 +71,7 @@ function AnalyzeWorkspace() {
   const entry = selectedId ? (history.find((h) => h.job_id === selectedId) ?? null) : null;
   const events = entry ? entry.events : (job?.events ?? []);
   const result = entry ? entry.result : job?.status === "completed" ? job.result : null;
+  const shownMetrics = entry ? (entry.metrics ?? null) : (job?.metrics ?? null);
   const running = !entry && (start.isPending || job?.status === "running");
   const failed = !entry && job?.status === "failed" ? (job.error ?? "The analysis failed.") : null;
   const shownObjective = entry?.objective ?? job?.objective;
@@ -123,6 +126,7 @@ function AnalyzeWorkspace() {
               description={job ? `Elapsed ${formatDuration(job.elapsed_seconds)}. Events appear as each agent finishes.` : "Starting the pipeline."}
               bodyClassName="space-y-6">
               <PipelineStepper events={events} currentStage={(job?.current_stage ?? "historian") as AgentName | null} running />
+              <LiveUsage live={job?.live ?? null} />
               <TraceList events={events} />
             </Panel>
           )}
@@ -130,7 +134,13 @@ function AnalyzeWorkspace() {
           {failed && <ErrorState error={new ApiError(500, failed)} title="The analysis could not finish" />}
 
           {!running && result && (
-            <ResultsView key={entry?.job_id ?? job?.job_id} result={result} events={events} onOpenCase={caseModal.show} />
+            <ResultsView
+              key={entry?.job_id ?? job?.job_id}
+              result={result}
+              events={events}
+              onOpenCase={caseModal.show}
+              metrics={shownMetrics}
+            />
           )}
 
           {!running && !result && !failed && (

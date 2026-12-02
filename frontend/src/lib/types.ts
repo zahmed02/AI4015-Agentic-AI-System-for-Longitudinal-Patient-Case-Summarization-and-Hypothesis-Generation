@@ -1,3 +1,5 @@
+import type { JobLive, RunMetrics } from "@/lib/metrics-types";
+
 export type JobStatus = "running" | "completed" | "failed";
 export type AgentName = "historian" | "diagnostician" | "critic";
 export type AnalysisStatus = "APPROVED" | "MAX_ITERATIONS_REACHED" | "NOT_CONVERGED";
@@ -47,6 +49,8 @@ export interface JobEvent {
 }
 
 export interface JobState {
+  metrics?: RunMetrics | null;
+  live?: JobLive | null;
   job_id: string;
   status: JobStatus;
   current_stage: AgentName | null;
@@ -179,6 +183,7 @@ export interface SystemStatus {
     require_disclaimer: boolean;
     injection_patterns: number;
     prescribing_patterns: number;
+    harm_patterns: number;
   };
   mcp_tools: { name: string; description: string }[];
 }

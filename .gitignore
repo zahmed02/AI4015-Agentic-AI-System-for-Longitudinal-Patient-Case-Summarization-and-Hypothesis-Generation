@@ -1,4 +1,4 @@
-﻿.env
+.env
 __pycache__/
 *.pyc
 data/raw/
@@ -6,6 +6,7 @@ data/processed/
 data/knowledge_base/
 data/neo4j/
 logs/*.log
+logs/*.log.*
 *.ipynb_checkpoints
 .pytest_cache/
 .chroma/

@@ -26,7 +26,7 @@ def _compute_status(state):
     iteration = state.get("iteration", 0)
     max_iter = state.get("max_iterations", 3)
 
-    if approved and iteration < max_iter:
+    if approved and (iteration < max_iter or not state.get("critic_issues")):
         return "APPROVED"
     if approved and iteration >= max_iter:
         return "MAX_ITERATIONS_REACHED"

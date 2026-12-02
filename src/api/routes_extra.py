@@ -186,6 +186,7 @@ def system_status():
             "require_disclaimer": bool(cfg_get("guardrails.require_disclaimer", True)),
             "injection_patterns": len(guardrails._INJECTION_PATTERNS),
             "prescribing_patterns": len(guardrails._PRESCRIBING_PATTERNS),
+            "harm_patterns": len(guardrails._SELF_HARM_PATTERNS) + len(guardrails._HARM_OTHERS_PATTERNS),
         },
         "mcp_tools": MCP_TOOLS,
     }
