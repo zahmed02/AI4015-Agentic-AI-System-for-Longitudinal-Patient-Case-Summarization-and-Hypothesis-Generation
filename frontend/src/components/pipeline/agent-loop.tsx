@@ -6,39 +6,45 @@ import { Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TagChip } from "@/components/pipeline/shared";
 import { useSystemStatus } from "@/lib/hooks";
-import {
-  COLORS, ONLINE_NODES, STEPS,
-  type ColorKey, type EdgeId, type NodeId,
-} from "@/lib/pipeline-data";
+import { COLORS, type ColorKey } from "@/lib/pipeline-data";
+import { FLOW_NODES, FLOW_STEPS, type EdgeId, type NodeId } from "@/lib/pipeline-flow";
 import { cn } from "@/lib/utils";
 
 const GEO: Record<NodeId, { cx: number; cy: number; w: number; h: number }> = {
-  request: { cx: 105, cy: 112, w: 160, h: 64 },
-  guardrails: { cx: 350, cy: 112, w: 160, h: 64 },
-  job: { cx: 595, cy: 112, w: 160, h: 64 },
-  report: { cx: 805, cy: 112, w: 160, h: 64 },
-  historian: { cx: 105, cy: 280, w: 160, h: 64 },
-  diagnostician: { cx: 350, cy: 280, w: 160, h: 64 },
-  critic: { cx: 595, cy: 280, w: 160, h: 64 },
-  router: { cx: 805, cy: 280, w: 120, h: 52 },
-  chroma: { cx: 60, cy: 470, w: 116, h: 48 },
-  neo4j: { cx: 190, cy: 470, w: 116, h: 48 },
+  request: { cx: 125, cy: 90, w: 150, h: 60 },
+  guardrails: { cx: 315, cy: 90, w: 150, h: 60 },
+  job: { cx: 505, cy: 90, w: 150, h: 60 },
+  report: { cx: 885, cy: 90, w: 150, h: 60 },
+  metrics: { cx: 1075, cy: 90, w: 150, h: 60 },
+  retrieve: { cx: 125, cy: 270, w: 150, h: 60 },
+  historian: { cx: 315, cy: 270, w: 150, h: 60 },
+  diagnostician: { cx: 505, cy: 270, w: 150, h: 60 },
+  critic: { cx: 695, cy: 270, w: 150, h: 60 },
+  router: { cx: 885, cy: 270, w: 120, h: 52 },
+  browser: { cx: 1075, cy: 270, w: 150, h: 60 },
+  chroma: { cx: 70, cy: 450, w: 116, h: 52 },
+  neo4j: { cx: 195, cy: 450, w: 116, h: 52 },
 };
 
 const EDGES: Record<EdgeId, { d: string; color: ColorKey }> = {
-  e1: { d: "M185 112 H270", color: "cyan" },
-  e2: { d: "M430 112 H515", color: "cyan" },
-  e3: { d: "M595 144 V206 H105 V248", color: "cyan" },
-  e4: { d: "M185 280 H270", color: "sky" },
-  e5: { d: "M430 280 H515", color: "emerald" },
-  e6: { d: "M675 280 H745", color: "amber" },
-  e7: { d: "M805 254 V144", color: "cyan" },
-  e8: { d: "M785 306 V372 H350 V312", color: "emerald" },
-  e9: { d: "M830 306 V408 H150 V312", color: "sky" },
-  reject: { d: "M350 80 V34", color: "rose" },
-  r1: { d: "M60 446 V312", color: "sky" },
-  r2: { d: "M190 446 V426 H105 V312", color: "violet" },
+  e1: { d: "M200 90 H240", color: "cyan" },
+  reject: { d: "M315 60 V28", color: "rose" },
+  e2: { d: "M390 90 H430", color: "cyan" },
+  e3: { d: "M505 120 V185 H125 V240", color: "cyan" },
+  e4: { d: "M200 270 H240", color: "sky" },
+  e5: { d: "M390 270 H430", color: "sky" },
+  e6: { d: "M580 270 H620", color: "emerald" },
+  e7: { d: "M770 270 H825", color: "amber" },
+  e8: { d: "M865 296 V372 H505 V302", color: "emerald" },
+  e9: { d: "M905 296 V410 H185 V302", color: "sky" },
+  e10: { d: "M885 244 V122", color: "cyan" },
+  e11: { d: "M960 90 H1000", color: "violet" },
+  e12: { d: "M1075 120 V240", color: "violet" },
+  r1: { d: "M70 424 V302", color: "sky" },
+  r2: { d: "M165 424 V382 H120 V302", color: "violet" },
 };
+
+const FALLBACK_STEP = Math.max(0, FLOW_STEPS.findIndex((s) => s.focus === "retrieve"));
 
 function Edge({ id, active }: { id: EdgeId; active: boolean }) {
   const reduce = useReducedMotion();
@@ -65,7 +71,7 @@ function Edge({ id, active }: { id: EdgeId; active: boolean }) {
 
 function SvgNode({ id, active, onSelect }: { id: NodeId; active: boolean; onSelect: (id: NodeId) => void }) {
   const g = GEO[id];
-  const meta = ONLINE_NODES[id];
+  const meta = FLOW_NODES[id];
   const c = COLORS[meta.color];
   const Icon = meta.icon;
   const x = g.cx - g.w / 2;
@@ -112,13 +118,13 @@ export function AgentLoop() {
 
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => setStep((s) => (s + 1) % STEPS.length), 2800);
+    const id = setInterval(() => setStep((s) => (s + 1) % FLOW_STEPS.length), 3000);
     return () => clearInterval(id);
   }, [running]);
 
-  const current = STEPS[step];
+  const current = FLOW_STEPS[step];
   const shownId: NodeId = pin ?? current.focus;
-  const shown = ONLINE_NODES[shownId];
+  const shown = FLOW_NODES[shownId];
   const shownColor = COLORS[shown.color];
   const ShownIcon = shown.icon;
   const activeNodes = new Set<NodeId>(current.nodes);
@@ -126,12 +132,12 @@ export function AgentLoop() {
 
   const selectNode = (id: NodeId) => {
     setPlaying(false);
-    const idx = STEPS.findIndex((s) => s.focus === id);
+    const idx = FLOW_STEPS.findIndex((s) => s.focus === id);
     if (idx >= 0) {
       setStep(idx);
       setPin(null);
     } else {
-      setStep(3);
+      setStep(FALLBACK_STEP);
       setPin(id);
     }
   };
@@ -158,28 +164,14 @@ export function AgentLoop() {
             {running ? "Pause" : "Play"}
           </Button>
         )}
-        <div className="flex items-center gap-1.5">
-          {STEPS.map((_, i) => (
-            <button
-              key={i}
-              type="button"
-              aria-label={`Show step ${i + 1}`}
-              onClick={() => selectStep(i)}
-              className={cn(
-                "h-2 rounded-full transition-all",
-                i === step && !pin ? "w-6 bg-emerald-400" : "w-2 bg-border hover:bg-muted-foreground",
-              )}
-            />
-          ))}
-        </div>
         <span className="text-xs text-muted-foreground">
-          Step {step + 1} of {STEPS.length}. Click any box to read what it does.
+          Step {step + 1} of {FLOW_STEPS.length}. Click any box or step to read what it does.
         </span>
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-border bg-background/40">
-        <div className="min-w-[820px] p-3">
-          <svg viewBox="0 0 1000 510" className="h-auto w-full" role="img" aria-label="Flow of one analysis run through the agents">
+        <div className="min-w-[1000px] p-3">
+          <svg viewBox="0 0 1200 500" className="h-auto w-full" role="img" aria-label="Flow of one analysis run through the agents">
             <defs>
               {(Object.keys(COLORS) as ColorKey[]).map((k) => (
                 <marker key={k} id={`pl-arrow-${k}`} viewBox="0 0 10 10" refX="8" refY="5"
@@ -196,18 +188,18 @@ export function AgentLoop() {
               </filter>
             </defs>
 
-            <rect x={10} y={222} width={680} height={118} rx={20} fill={COLORS.fuchsia} fillOpacity={0.04}
+            <rect x={230} y={206} width={550} height={118} rx={20} fill={COLORS.fuchsia} fillOpacity={0.04}
               stroke={COLORS.fuchsia} strokeOpacity={0.35} strokeDasharray="4 5" />
-            <text x={680} y={239} textAnchor="end" fontSize={10.5} fill={COLORS.fuchsia} fillOpacity={0.9}>{bandLabel}</text>
+            <text x={768} y={222} textAnchor="end" fontSize={10.5} fill={COLORS.fuchsia} fillOpacity={0.9}>{bandLabel}</text>
 
             {(Object.keys(EDGES) as EdgeId[]).map((id) => (
               <Edge key={id} id={id} active={activeEdges.has(id)} />
             ))}
 
-            <text x={362} y={52} fontSize={11} fill={COLORS.rose}>Rejected: HTTP 400</text>
-            <text x={815} y={205} fontSize={11} fill={COLORS.cyan}>Approved, or no rounds left</text>
-            <text x={570} y={364} textAnchor="middle" fontSize={11} fill={COLORS.emerald}>Revise: reasoning or evidence is weak</text>
-            <text x={490} y={400} textAnchor="middle" fontSize={11} fill={COLORS.sky}>Search wider: retrieval was too thin</text>
+            <text x={327} y={46} fontSize={11} fill={COLORS.rose}>Rejected: HTTP 400</text>
+            <text x={897} y={190} fontSize={11} fill={COLORS.cyan}>Approved, or no rounds left</text>
+            <text x={685} y={365} textAnchor="middle" fontSize={11} fill={COLORS.emerald}>Revise: reasoning or evidence is weak</text>
+            <text x={545} y={403} textAnchor="middle" fontSize={11} fill={COLORS.sky}>Search wider: retrieval was too thin</text>
 
             {(Object.keys(GEO) as NodeId[]).map((id) => (
               <SvgNode key={id} id={id} active={activeNodes.has(id)} onSelect={selectNode} />
@@ -221,6 +213,27 @@ export function AgentLoop() {
         <span>Shaded band: steps that call the LLM</span>
         <span>Dashed box: plain code, no LLM</span>
         <span>All three agents read and write one shared state</span>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-1.5" role="list" aria-label="Steps of one analysis run">
+        {FLOW_STEPS.map((s, i) => (
+          <button
+            key={`${i}-${s.title}`}
+            type="button"
+            role="listitem"
+            aria-current={i === step && !pin ? "step" : undefined}
+            onClick={() => selectStep(i)}
+            className={cn(
+              "rounded-lg border px-2.5 py-1 text-xs transition-colors",
+              i === step && !pin
+                ? "border-emerald-400/60 bg-emerald-500/10 text-emerald-200"
+                : "border-border text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <span className="mr-1 font-mono opacity-70">{i + 1}</span>
+            {s.title}
+          </button>
+        ))}
       </div>
 
       <AnimatePresence mode="wait">
@@ -240,8 +253,10 @@ export function AgentLoop() {
                 <ShownIcon className="size-5" style={{ color: shownColor }} />
               </span>
               <div>
-                <p className="text-xs text-muted-foreground">{pin ? "Selected" : `Step ${step + 1} of ${STEPS.length}`}</p>
-                <h3 className="text-base font-semibold">{shown.label}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {pin ? "Selected box" : `Step ${step + 1} of ${FLOW_STEPS.length}`} · {shown.label}
+                </p>
+                <h3 className="text-base font-semibold">{pin ? shown.label : current.title}</h3>
               </div>
             </div>
             <div className="flex flex-wrap gap-1.5">

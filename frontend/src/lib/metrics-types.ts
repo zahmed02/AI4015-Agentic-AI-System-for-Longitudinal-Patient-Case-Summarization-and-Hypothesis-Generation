@@ -187,6 +187,7 @@ export interface MetricsSummary {
   };
   safety: {
     blocked_total: number;
+    blocked_from_tester: number;
     blocked_by_reason: Record<string, number>;
     runs_with_flags: number;
     flag_rate: number | null;

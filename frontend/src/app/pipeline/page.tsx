@@ -124,7 +124,7 @@ export default function PipelinePage() {
         </Panel>
         <Panel
           title="Phase 2: One analysis run"
-          description="Online. Starts in your browser, loops between the agents and the Critic, and ends with a report."
+          description="Online. Starts in your browser, loops between the agents and the Critic, and ends with the result shown and saved in your browser."
           icon={Workflow}
           accent={ACCENTS.emerald}
         >

@@ -5,7 +5,6 @@ so any MCP-compatible client (Claude Desktop, etc.) can call them directly.
 from fastmcp import FastMCP
 from src.tools.lab_calculator import lab_calculator_tool
 from src.tools.drug_interaction import drug_interaction_tool
-from src.tools.web_search_tool import web_search_tool
 from src.retrieval.vector_store import search as vector_search
 from src.retrieval.graph_retriever import get_graph_context, search_entities_by_keyword
 
@@ -20,14 +19,8 @@ def check_lab_values(text: str) -> str:
 
 @mcp.tool()
 def check_drug_interactions(medications: list[str]) -> str:
-    """Checks a list of medication names for known pairwise drug interactions."""
+    """Checks a list of medication names against a curated table of known pairwise interactions."""
     return drug_interaction_tool(medications)
-
-
-@mcp.tool()
-def search_medical_web(query: str) -> str:
-    """Searches the web for general medical reference information (not patient data)."""
-    return web_search_tool(query)
 
 
 @mcp.tool()

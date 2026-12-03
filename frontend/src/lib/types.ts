@@ -148,17 +148,6 @@ export interface DrugResponse {
   disclaimer: string;
 }
 
-export interface SearchResult {
-  title: string;
-  url: string;
-  snippet: string;
-}
-
-export interface SearchResponse {
-  query: string;
-  results: SearchResult[];
-}
-
 export interface SystemStatus {
   api: string;
   chroma: {

@@ -66,13 +66,14 @@ def _read() -> List[Dict[str, Any]]:
     return rows
 
 
-def record_block(reason: str, objective_length: int) -> None:
+def record_block(reason: str, objective_length: int, source: str = "request") -> None:
     from datetime import datetime, timezone
     _append({
         "type": "block",
         "ts": datetime.now(timezone.utc).isoformat(),
         "category": classify_reason(reason),
         "objective_length": objective_length,
+        "source": source,
     })
 
 
@@ -183,6 +184,7 @@ def summarize() -> Dict[str, Any]:
         },
         "safety": {
             "blocked_total": len(blocks),
+            "blocked_from_tester": sum(1 for b in blocks if b.get("source") == "tester"),
             "blocked_by_reason": blocked_by,
             "runs_with_flags": len(flagged),
             "flag_rate": _rate(len(flagged), len(runs)),

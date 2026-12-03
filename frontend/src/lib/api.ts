@@ -1,6 +1,6 @@
 import type {
   AnalysisRequest, CaseDetail, CasesResponse, DrugResponse, EntitySearchResponse,
-  GraphEntities, GraphStats, JobState, LabResponse, SearchResponse, SystemStatus,
+  GraphEntities, GraphStats, JobState, LabResponse, SystemStatus,
 } from "@/lib/types";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
@@ -51,5 +51,4 @@ export const api = {
     request<EntitySearchResponse>(`/graph/search?keyword=${encodeURIComponent(keyword)}`),
   labs: (text: string) => post<LabResponse>("/tools/labs", { text }),
   drugs: (medications: string[]) => post<DrugResponse>("/tools/drugs", { medications }),
-  webSearch: (query: string) => post<SearchResponse>("/tools/search", { query }),
 };

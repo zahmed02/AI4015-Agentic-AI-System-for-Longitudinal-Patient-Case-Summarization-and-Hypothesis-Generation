@@ -1,7 +1,6 @@
 import {
-  Brain, Braces, ClipboardCheck, Cpu, Database, Download, FileText, GitBranch, HardDrive,
-  Languages, ListChecks, MessageSquare, Monitor, Network, Save, Scale, Scissors, ScrollText,
-  Server, ShieldCheck, Sparkles, Stethoscope, Timer, type LucideIcon,
+  Brain, Braces, Cpu, Database, Download, FileText, HardDrive,
+  Languages, ListChecks, Monitor, Network, Save, Scissors, Server, Sparkles, type LucideIcon,
 } from "lucide-react";
 
 /* ───────── shared vocabulary ───────── */
@@ -164,171 +163,6 @@ export const OFFLINE_STEPS: OfflineStep[] = [
   },
 ];
 
-/* ───────── Phase 2: one analysis run (online) ───────── */
-
-export type NodeId =
-  | "request" | "guardrails" | "job" | "historian" | "diagnostician"
-  | "critic" | "router" | "report" | "chroma" | "neo4j";
-
-export type EdgeId = "e1" | "e2" | "e3" | "e4" | "e5" | "e6" | "e7" | "e8" | "e9" | "reject" | "r1" | "r2";
-
-export interface OnlineNode {
-  label: string;
-  sub: string;
-  icon: LucideIcon;
-  color: ColorKey;
-  tags: Tag[];
-  where: string;
-  summary: string;
-  rows: Row[];
-}
-
-export const ONLINE_NODES: Record<NodeId, OnlineNode> = {
-  request: {
-    label: "Your request", sub: "Browser form", icon: MessageSquare, color: "cyan", tags: [],
-    where: "frontend/src/components/analyze/analysis-form.tsx",
-    summary: "Everything starts in your browser, on the Analysis page.",
-    rows: [
-      { label: "Case", value: "Optional. Choosing one limits the search to that case." },
-      { label: "Objective", value: "3 to 500 characters, checked in the form before anything is sent." },
-      { label: "Revision rounds", value: "1 to 6, default 2." },
-      { label: "Sent as", value: "POST /analyze/start" },
-    ],
-  },
-  guardrails: {
-    label: "Guardrails", sub: "Plain code, no LLM", icon: ShieldCheck, color: "rose", tags: ["check", "local"],
-    where: "src/utils/guardrails.py",
-    summary: "Rule-based checks that run before any model is called.",
-    rows: [
-      { label: "Rejects", value: "Empty text, more than 500 characters, instruction-override attempts (4 patterns) and personal dosing or prescribing questions (3 patterns)." },
-      { label: "On failure", value: "HTTP 400 with the reason, shown under the form. No model is called." },
-      { label: "Cost", value: "No LLM and no tokens." },
-    ],
-  },
-  job: {
-    label: "Job runner", sub: "Background thread", icon: Timer, color: "amber", tags: ["local", "writes"],
-    where: "src/api/jobs.py",
-    summary: "Long analyses run in the background so the browser never waits on one request.",
-    rows: [
-      { label: "Starts", value: "A background thread, and returns a job id at once." },
-      { label: "Records", value: "One event each time an agent finishes. This is the live reasoning trace." },
-      { label: "Polled", value: "By the browser every 2 seconds." },
-      { label: "Stored", value: "In server memory, up to 50 jobs. A server restart clears them." },
-    ],
-  },
-  historian: {
-    label: "Historian", sub: "Search + timeline", icon: ScrollText, color: "sky", tags: ["reads", "llm", "writes"],
-    where: "src/agents/historian_agent.py",
-    summary: "Finds the relevant case text and turns it into a structured clinical timeline.",
-    rows: [
-      { label: "Reads", value: "The objective, the optional case id and, on a retry, the Critic feedback." },
-      { label: "Searches", value: "ChromaDB for the 8 closest chunks, filtered to the case when one is chosen." },
-      { label: "Adds", value: "That case's Neo4j entities when available, with confirmed and considered diagnoses labelled." },
-      { label: "LLM call", value: "1. Builds a timeline with 7 fixed headings and writes Not documented instead of guessing." },
-      { label: "Writes to state", value: "retrieved_chunks and clinical_timeline." },
-      { label: "On a retry", value: "Looks at 16 chunks, drops the case filter and reads the Critic feedback." },
-    ],
-  },
-  diagnostician: {
-    label: "Diagnostician", sub: "3 ranked diagnoses", icon: Stethoscope, color: "emerald", tags: ["llm", "writes"],
-    where: "src/agents/diagnostician_agent.py",
-    summary: "Reads only the timeline and proposes three ranked differential diagnoses.",
-    rows: [
-      { label: "Reads", value: "The timeline, plus the Critic feedback and issues on a revision." },
-      { label: "LLM call", value: "1. Returns exactly 3 differential diagnoses as JSON." },
-      { label: "Each diagnosis has", value: "A confidence from 0 to 1, evidence, reasoning and citations (timeline section names)." },
-      { label: "Then", value: "They are sorted by confidence." },
-      { label: "Writes to state", value: "hypotheses." },
-      { label: "Skips", value: "If there is no usable timeline." },
-    ],
-  },
-  critic: {
-    label: "Critic", sub: "Verdict + feedback", icon: Scale, color: "amber", tags: ["llm", "writes"],
-    where: "src/agents/critic_agent.py",
-    summary: "Checks every claim against the evidence and decides whether the work can stand.",
-    rows: [
-      { label: "Reads", value: "The timeline, the hypotheses and the retrieved excerpts." },
-      { label: "LLM call", value: "1. Checks four things: unsupported claims, contradictions, missing data and overconfidence." },
-      { label: "Returns", value: "Approved or not, the issues, feedback and a revision target." },
-      { label: "Counts", value: "One review round each time it runs." },
-      { label: "Last round", value: "Still reviewed. Leftover issues are kept and the report says the iteration limit was reached." },
-    ],
-  },
-  router: {
-    label: "Router", sub: "Plain code", icon: GitBranch, color: "violet", tags: ["local"],
-    where: "src/graph/workflow.py (route_after_critic)",
-    summary: "A small function that reads the Critic verdict and picks the next step.",
-    rows: [
-      { label: "Approved", value: "Go to the report." },
-      { label: "Rounds used up", value: "Go to the report, with the open issues kept." },
-      { label: "Target Historian", value: "Retrieval was too thin. Go back to the Historian." },
-      { label: "Target Diagnostician", value: "Reasoning or evidence was weak. Go back to the Diagnostician." },
-      { label: "Cost", value: "Plain code, no LLM." },
-    ],
-  },
-  report: {
-    label: "Report", sub: "Result + disclaimer", icon: ClipboardCheck, color: "cyan", tags: ["local", "writes"],
-    where: "src/api/main.py",
-    summary: "The final answer that the browser receives.",
-    rows: [
-      { label: "Status", value: "Approved, Iteration limit reached or Not converged." },
-      { label: "Contains", value: "Hypotheses, evidence previews (first 300 characters of each chunk), the timeline and the Critic issues." },
-      { label: "Safety", value: "The clinical disclaimer is appended to the timeline." },
-      { label: "Then", value: "The browser shows the result tabs and saves the run in local history (last 15)." },
-    ],
-  },
-  chroma: {
-    label: "ChromaDB", sub: "Vector DB", icon: Database, color: "sky", tags: ["reads"],
-    where: "data/knowledge_base/chroma",
-    summary: "The vector database the Historian searches.",
-    rows: [
-      { label: "Holds", value: "Chunks and vectors for every indexed case." },
-      { label: "Searched with", value: "The objective, embedded the same way as the chunks." },
-      { label: "Returns", value: "The closest chunks with a distance score. Lower means closer." },
-    ],
-  },
-  neo4j: {
-    label: "Neo4j", sub: "Graph DB", icon: Network, color: "violet", tags: ["reads"],
-    where: "src/retrieval/graph_retriever.py",
-    summary: "The knowledge graph that adds structured facts for a case.",
-    rows: [
-      { label: "Holds", value: "Symptoms, confirmed and considered diagnoses and treatments, per case." },
-      { label: "Used for", value: "Extra context for the Historian, only when the case is in the graph." },
-      { label: "If it is down", value: "It is skipped quietly and the analysis continues with vector search only." },
-    ],
-  },
-};
-
-export interface LoopStep {
-  focus: NodeId;
-  nodes: NodeId[];
-  edges: EdgeId[];
-  caption: string;
-}
-
-export const STEPS: LoopStep[] = [
-  { focus: "request", nodes: ["request"], edges: [],
-    caption: "Everything starts in your browser. You choose a case (or search all cases), describe the question and set how many revision rounds are allowed." },
-  { focus: "guardrails", nodes: ["request", "guardrails"], edges: ["e1", "reject"],
-    caption: "Plain-code safety checks run first. Empty, oversized, instruction-override and personal dosing questions are stopped here with a clear message. No model is called." },
-  { focus: "job", nodes: ["guardrails", "job"], edges: ["e2"],
-    caption: "A background job starts and returns an id straight away. The browser polls it every 2 seconds and shows each agent step as it finishes." },
-  { focus: "historian", nodes: ["job", "historian", "chroma", "neo4j"], edges: ["e3", "r1", "r2"],
-    caption: "The Historian searches ChromaDB for the closest case excerpts and adds the case entities from Neo4j. One LLM call turns them into a structured timeline." },
-  { focus: "diagnostician", nodes: ["historian", "diagnostician"], edges: ["e4"],
-    caption: "The Diagnostician reads only the timeline and proposes three ranked diagnoses with evidence and citations. One LLM call." },
-  { focus: "critic", nodes: ["diagnostician", "critic"], edges: ["e5"],
-    caption: "The Critic checks every claim against the timeline and the retrieved excerpts. One LLM call returns a verdict and a revision target." },
-  { focus: "router", nodes: ["critic", "router"], edges: ["e6"],
-    caption: "A small piece of code reads the verdict and decides what happens next. Approved, or out of rounds, ends the loop. Otherwise the work is sent back." },
-  { focus: "diagnostician", nodes: ["router", "diagnostician"], edges: ["e8"],
-    caption: "Reasoning or evidence was weak, so the Diagnostician runs again, this time with the Critic feedback and issues." },
-  { focus: "historian", nodes: ["router", "historian"], edges: ["e9"],
-    caption: "Retrieval was too thin, so the Historian runs again. It looks at 16 chunks, drops the case filter and reads the Critic feedback." },
-  { focus: "report", nodes: ["router", "report"], edges: ["e7"],
-    caption: "Once approved, or when the rounds run out, the report is built, the disclaimer is added and the browser shows and saves it." },
-];
-
 /* ───────── LLM calls and tokens ───────── */
 
 export interface CallStage {
@@ -380,7 +214,7 @@ export const NO_TOKEN_STEPS = [
   "Embeddings and search",
   "Routing after the Critic",
   "Output parsing",
-  "Lab, drug and web tools",
+  "Lab and drug tools",
 ];
 
 /* ───────── Where data lives ───────── */

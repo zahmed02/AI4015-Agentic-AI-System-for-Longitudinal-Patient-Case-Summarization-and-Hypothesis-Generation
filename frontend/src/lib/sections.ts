@@ -88,7 +88,7 @@ export const SECTION = {
   },
   tools: {
     href: "/tools", label: "Clinical Tools", title: "Clinical Tools",
-    description: "Lab interpretation, drug interaction checks and medical reference search.",
+    description: "Lab interpretation and drug interaction checks.",
     icon: FlaskConical, accent: ACCENTS.amber,
   },
   pipeline: {

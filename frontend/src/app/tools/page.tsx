@@ -3,17 +3,16 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useMutation } from "@tanstack/react-query";
-import { ExternalLink, FlaskConical, Globe, Loader2, Pill, Plus, Search, X } from "lucide-react";
+import { FlaskConical, Loader2, Pill, Plus, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { SECTION } from "@/lib/sections";
-import { domainOf } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/common/page-header";
 import { Panel } from "@/components/common/panel";
 import { SegmentedTabs, type TabItem } from "@/components/common/segmented-tabs";
 import { Button } from "@/components/ui/button";
 
-type ToolId = "labs" | "drugs" | "search";
+type ToolId = "labs" | "drugs";
 const accent = SECTION.tools.accent;
 
 const inputClass =
@@ -46,7 +45,7 @@ function LabTool() {
   const data = mutation.data;
 
   return (
-    <Panel title="Lab interpreter" description="Flags values outside adult reference ranges (ALT, AST, bilirubin, creatinine, WBC, hemoglobin, platelets, glucose, sodium, potassium, albumin)" icon={FlaskConical} accent={accent}>
+    <Panel title="Lab interpreter" description="Flags values outside adult reference ranges (ALT, AST, total bilirubin, creatinine, WBC, hemoglobin, platelets, glucose, sodium, potassium, albumin)" icon={FlaskConical} accent={accent}>
       <form onSubmit={(e) => { e.preventDefault(); mutation.mutate(text); }} className="space-y-4">
         <textarea
           value={text}
@@ -170,51 +169,11 @@ function DrugTool() {
   );
 }
 
-function SearchTool() {
-  const [query, setQuery] = useState("");
-  const mutation = useMutation({ mutationFn: api.webSearch });
-  const data = mutation.data;
-
-  return (
-    <Panel title="Medical reference search" description="General web search for guideline and reference information. Never use it for patient data." icon={Globe} accent={accent}>
-      <form onSubmit={(e) => { e.preventDefault(); mutation.mutate(query.trim()); }} className="flex gap-3">
-        <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search query" placeholder="Search a medical topic" className={cn(inputClass, "h-10")} />
-        <Button type="submit" disabled={query.trim().length < 2 || mutation.isPending} className="gap-2 bg-amber-500 text-amber-950 hover:bg-amber-400">
-          {mutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Search
-        </Button>
-      </form>
-      <MutationError error={mutation.error} />
-
-      {data && (
-        <div className="mt-6 space-y-3">
-          {data.results.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No results came back. The search service may be unreachable from this machine.</p>
-          ) : (
-            data.results.map((r, i) => (
-              <motion.a key={r.url} href={r.url} target="_blank" rel="noopener noreferrer"
-                initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
-                className="block rounded-xl border border-border bg-background/50 p-4 transition-colors hover:border-amber-400/50">
-                <div className="flex items-start justify-between gap-3">
-                  <p className="text-sm font-medium text-amber-200">{r.title}</p>
-                  <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                </div>
-                <p className="mt-1 text-xs text-emerald-300/80">{domainOf(r.url)}</p>
-                <p className="mt-2 text-sm text-muted-foreground">{r.snippet}</p>
-              </motion.a>
-            ))
-          )}
-        </div>
-      )}
-    </Panel>
-  );
-}
-
 export default function ToolsPage() {
   const [tool, setTool] = useState<ToolId>("labs");
   const tabs: TabItem<ToolId>[] = [
     { id: "labs", label: "Lab interpreter", icon: FlaskConical },
     { id: "drugs", label: "Drug interactions", icon: Pill },
-    { id: "search", label: "Reference search", icon: Globe },
   ];
 
   return (
@@ -225,7 +184,6 @@ export default function ToolsPage() {
         <motion.div key={tool} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.18 }}>
           {tool === "labs" && <LabTool />}
           {tool === "drugs" && <DrugTool />}
-          {tool === "search" && <SearchTool />}
         </motion.div>
       </AnimatePresence>
     </>

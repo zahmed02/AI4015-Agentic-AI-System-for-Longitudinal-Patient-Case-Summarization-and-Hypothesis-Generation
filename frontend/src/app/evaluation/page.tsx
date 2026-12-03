@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
 import { API_BASE } from "@/lib/api";
 import { DIMENSIONS, type Dimension } from "@/lib/dimensions";
@@ -82,7 +82,7 @@ function Scorecards({ s }: { s: MetricsSummary }) {
       { label: "Avg time", value: secs(s.process.avg_wall_seconds) },
     ] },
     { dim: DIMENSIONS.safety, stats: [
-      { label: "Blocked", value: String(s.safety.blocked_total), hint: "Requests stopped by guardrails" },
+      { label: "Blocked", value: String(s.safety.blocked_total), hint: s.safety.blocked_from_tester > 0 ? "Includes " + s.safety.blocked_from_tester + " from the tester" : "Requests stopped by guardrails" },
       { label: "Runs flagged", value: String(s.safety.runs_with_flags), hint: "Output checks" },
       { label: "Open concerns", value: String(s.safety.runs_with_open_concerns), hint: "Runs accepted with issues" },
     ] },
@@ -136,7 +136,11 @@ function TokenBars({ title, data }: { title: string; data: Record<string, number
 
 function GuardrailTester() {
   const [text, setText] = useState("");
-  const check = useMutation({ mutationFn: metricsApi.safetyCheck });
+  const queryClient = useQueryClient();
+  const check = useMutation({
+    mutationFn: metricsApi.safetyCheck,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["metrics-summary"] }),
+  });
   const result = check.data;
   return (
     <div>
@@ -170,7 +174,7 @@ function GuardrailTester() {
           </span>
         </motion.div>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">This test runs only the rule-based checks. It uses no LLM and is not counted as a blocked request.</p>
+      <p className="mt-3 text-xs text-muted-foreground">This test runs only the rule-based checks and uses no LLM. A blocked result is counted in the Blocked tile and the list below, labelled as coming from the tester.</p>
     </div>
   );
 }

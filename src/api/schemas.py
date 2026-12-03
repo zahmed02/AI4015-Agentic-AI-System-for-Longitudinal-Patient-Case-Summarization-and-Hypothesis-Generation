@@ -169,18 +169,3 @@ class DrugResponse(BaseModel):
     pairs: List[DrugPair]
     flagged_count: int
     disclaimer: str
-
-
-class SearchRequest(BaseModel):
-    query: str = Field(..., min_length=2, max_length=200)
-
-
-class SearchResult(BaseModel):
-    title: str
-    url: str
-    snippet: str
-
-
-class SearchResponse(BaseModel):
-    query: str
-    results: List[SearchResult]

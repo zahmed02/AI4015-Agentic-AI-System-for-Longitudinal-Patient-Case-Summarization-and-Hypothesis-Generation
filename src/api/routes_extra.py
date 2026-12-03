@@ -1,24 +1,21 @@
 """
 Extra API routes used by the frontend: case detail, knowledge graph,
-clinical tools and system status.
+clinical tools (labs and drug interactions) and system status.
 """
-import html
 import itertools
-from urllib.parse import parse_qs, urlparse
 
 from fastapi import APIRouter, HTTPException
 
 from src.api.schemas import (
     CaseChunk, CaseDetailResponse, DrugPair, DrugRequest, DrugResponse,
     EntityHit, EntitySearchResponse, GraphEntitiesResponse, GraphStatsResponse,
-    LabFinding, LabRequest, LabResponse, SearchRequest, SearchResponse, SearchResult,
+    LabFinding, LabRequest, LabResponse,
 )
 from src.models import llm_client
 from src.retrieval import graph_retriever as graph
 from src.retrieval.vector_store import EMBEDDING_MODEL, get_vector_store
 from src.tools.drug_interaction import check_interaction
 from src.tools.lab_calculator import flag_abnormal_labs, lab_calculator_tool
-from src.tools.web_search_tool import web_search
 from src.utils import guardrails
 from src.utils.config import get as cfg_get
 from src.utils.logger import get_logger
@@ -27,7 +24,7 @@ logger = get_logger(__name__)
 router = APIRouter()
 
 
-# ── Cases ────────────────────────────────────────────────
+# Cases
 @router.get("/cases/{case_id}", response_model=CaseDetailResponse)
 def case_detail(case_id: str):
     try:
@@ -62,7 +59,7 @@ def case_detail(case_id: str):
     )
 
 
-# ── Knowledge graph ──────────────────────────────────────
+# Knowledge graph
 @router.get("/graph/stats", response_model=GraphStatsResponse)
 def graph_stats():
     return GraphStatsResponse(**graph.get_graph_stats())
@@ -86,7 +83,7 @@ def graph_search(keyword: str):
     )
 
 
-# ── Tools ────────────────────────────────────────────────
+# Clinical tools
 @router.post("/tools/labs", response_model=LabResponse)
 def tool_labs(req: LabRequest):
     findings = flag_abnormal_labs(req.text)
@@ -110,37 +107,10 @@ def tool_drugs(req: DrugRequest):
     )
 
 
-def _clean_url(url: str) -> str:
-    if url.startswith("//"):
-        url = "https:" + url
-    parsed = urlparse(url)
-    if "duckduckgo.com" in parsed.netloc:
-        target = parse_qs(parsed.query).get("uddg")
-        if target:
-            return target[0]
-    return url
-
-
-@router.post("/tools/search", response_model=SearchResponse)
-def tool_search(req: SearchRequest):
-    raw = web_search(req.query)
-    results = [
-        SearchResult(
-            title=html.unescape(r["title"]),
-            url=_clean_url(r["url"]),
-            snippet=html.unescape(r["snippet"]),
-        )
-        for r in raw
-    ]
-    return SearchResponse(query=req.query, results=results)
-
-
-# ── System status ────────────────────────────────────────
-# Mirrors the tools registered in src/mcp_server/server.py
+# System status. Mirrors the tools registered in src/mcp_server/server.py
 MCP_TOOLS = [
     {"name": "check_lab_values", "description": "Flags lab values outside normal reference ranges in clinical text."},
     {"name": "check_drug_interactions", "description": "Checks a medication list for known pairwise interactions."},
-    {"name": "search_medical_web", "description": "Searches the web for general medical reference information."},
     {"name": "search_patient_cases", "description": "Semantic search over the indexed MedChain case corpus."},
     {"name": "get_case_graph_context", "description": "Returns knowledge-graph entities for a case."},
     {"name": "search_graph_entities", "description": "Searches the knowledge graph for entities across all cases."},
