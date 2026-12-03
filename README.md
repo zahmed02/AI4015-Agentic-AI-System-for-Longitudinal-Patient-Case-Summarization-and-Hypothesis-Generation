@@ -23,33 +23,26 @@ A full-stack AI application where three specialized agents work together on clin
 
 ```mermaid
 flowchart LR
-    DS["MedChain dataset<br/>12,163 cases, merged_cases.json<br/>from Hugging Face"]
-    LD["1. Load and flatten<br/>nested JSON to headed text<br/>Chinese specialty mapped to English"]
-    TR["2. Translate to English<br/>Groq 120b, then 20b, then Gemini<br/>max 15 requests per minute"]
-    CK["3. Chunk<br/>1000 characters, 150 overlap"]
-    EM["4. Embed<br/>MiniLM on the CPU<br/>no tokens spent"]
-    CH[("5. ChromaDB<br/>collection patient_records")]
-    KG["6. build_kg.py<br/>1 LLM call per case<br/>confirmed vs considered diagnoses"]
-    NJ[("7. Neo4j<br/>symptoms, diagnoses, treatments")]
-    PROG[("ingest_progress.json")]
-    CACHE[("translation_cache.jsonl")]
+    DS[MedChain dataset]
+    LD[Load and flatten]
+    TR[Translate to English]
+    CK[Chunk]
+    EM[Embed]
+    CH[(ChromaDB)]
+    KG[build_kg.py]
+    NJ[(Neo4j)]
+    PROG[(ingest_progress.json)]
+    CACHE[(translation_cache.jsonl)]
 
     DS --> LD
     LD --> TR
     TR --> CK
     CK --> EM
     EM --> CH
-    LD -.->|"position saved after each case"| PROG
-    TR -.->|"every translation saved"| CACHE
-    CACHE -.->|"reused, no new translation calls"| KG
+    LD -.-> PROG
+    TR -.-> CACHE
+    CACHE -.-> KG
     KG --> NJ
-
-    classDef llm fill:#f5d0fe,stroke:#a21caf,color:#3b0764
-    classDef code fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a
-    classDef store fill:#ede9fe,stroke:#6d28d9,color:#2e1065
-    class TR,KG llm
-    class DS,LD,CK,EM code
-    class CH,NJ,PROG,CACHE store
 ```
 
 Chunks are named after their case, for example `48_c0`. Only the cases you build appear in the knowledge graph, and analysis still works without it.
@@ -57,74 +50,36 @@ Chunks are named after their case, for example `48_c0`. Only the cases you build
 ### Phase 2: one analysis (online)
 
 ```mermaid
-flowchart TB
-    subgraph BROWSER["Browser (Next.js)"]
-        FORM["1. Analysis form<br/>case, objective, 1 to 6 rounds"]
-        SHOW["11. Poll every 2 s, show and save<br/>6 result tabs, last 15 runs kept locally"]
-    end
-
-    subgraph API["FastAPI backend"]
-        GUARD{"2. Guardrails<br/>plain code, no LLM"}
-        JOB["3. Job runner<br/>background thread, tracker attached"]
-        REP["9. Report<br/>status, disclaimer, evidence previews"]
-        MET["10. Metrics<br/>tokens, time, errors, rule-based scores"]
-    end
-
-    subgraph LOOP["LangGraph loop (one shared state)"]
-        RET["4. Retrieve<br/>embed objective locally, top 8 chunks"]
-        HIS["5. Historian<br/>7-section timeline"]
-        DIA["6. Diagnostician<br/>3 ranked diagnoses as JSON"]
-        CRI["7. Critic<br/>verdict, issues, revision target"]
-        ROU{"8. Router<br/>plain code"}
-    end
-
-    BLOCK["HTTP 400 with the reason<br/>counted in the run history"]
-    CHROMA[("ChromaDB<br/>vectors and chunks")]
-    NEO[("Neo4j<br/>confirmed vs considered diagnoses")]
-    LLM["LLM providers<br/>Gemini first (90 s timeout)<br/>Groq as automatic fallback"]
-    LOG[("Run history and<br/>logs/chronomed.log")]
-    TRACE[("Optional traces<br/>Jaeger and LangSmith")]
-
-    FORM -->|"POST /analyze/start"| GUARD
-    GUARD -->|"blocked"| BLOCK
-    GUARD -->|"allowed"| JOB
-    JOB --> RET
-    RET -.->|"vector search"| CHROMA
-    RET -.->|"case facts, when the case is in the graph"| NEO
-    RET --> HIS
-    HIS --> DIA
-    DIA --> CRI
-    CRI --> ROU
-    ROU -->|"approved, or no rounds left"| REP
-    ROU -->|"weak reasoning: revise"| DIA
-    ROU -->|"thin retrieval: 16 chunks, no case filter"| RET
-    HIS -.->|"1 call"| LLM
-    DIA -.->|"1 call"| LLM
-    CRI -.->|"1 call"| LLM
-    REP --> MET
-    MET --> LOG
-    MET -.->|"if switched on"| TRACE
-    MET -->|"next poll returns the finished job"| SHOW
-
-    classDef llm fill:#f5d0fe,stroke:#a21caf,color:#3b0764
-    classDef code fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a
-    classDef store fill:#ede9fe,stroke:#6d28d9,color:#2e1065
-    classDef stop fill:#fee2e2,stroke:#b91c1c,color:#7f1d1d
-    classDef out fill:#dcfce7,stroke:#15803d,color:#14532d
-    class HIS,DIA,CRI,LLM llm
-    class FORM,GUARD,JOB,RET,ROU,REP,MET code
-    class CHROMA,NEO,LOG,TRACE store
-    class BLOCK stop
-    class SHOW out
+flowchart TD
+    U[Browser] --> G[Guardrails]
+    G -->|blocked| B[HTTP 400]
+    G -->|allowed| J[Background job]
+    J --> R[Retrieve]
+    R --> H[Historian]
+    H --> D[Diagnostician]
+    D --> K[Critic]
+    K -->|approved or no rounds left| REP[Report]
+    K -->|weak reasoning| D
+    K -->|thin retrieval| R
+    R -. reads .-> C[(ChromaDB)]
+    R -. reads .-> N[(Neo4j)]
+    H -. calls .-> L[LLM]
+    D -. calls .-> L
+    K -. calls .-> L
+    REP --> M[Metrics]
+    M --> LOG[(Run history and logs)]
+    M -. optional .-> T[(Traces)]
+    M --> SHOW[Browser polls and shows results]
 ```
 
-Pink boxes call an LLM, blue boxes are plain code, purple boxes are storage, red is a rejected request and green is what you see.
+A run makes at least 3 LLM calls (Historian, Diagnostician, Critic). Each revision adds more.
 
-- A run makes at least 3 LLM calls (Historian, Diagnostician, Critic). Each revision adds more.
 - **Revise loop:** weak reasoning or evidence linking sends the work back to the Diagnostician with the Critic's feedback.
 - **Search wider loop:** thin retrieval sends the work back to Retrieve, which then looks at 16 chunks with no case filter.
 - **Last round:** still reviewed. Open issues are kept and the status reads limit reached. A clean approval counts as Approved, even on the last round.
-- Token counts come from the provider response and show in the Run metrics tab and on the Evaluation page.
+- **Blocked requests:** caught by Guardrails before any work starts and returned as HTTP 400.
+
+Token counts come from the provider response and show in the Run metrics tab and on the Evaluation page.
 
 **Databases and storage**
 
